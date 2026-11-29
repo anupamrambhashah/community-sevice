@@ -20,7 +20,9 @@ const corsOptions = {
             return callback(null, true);
         }
 
-        return callback(new Error("Origin is not allowed by CORS"));
+        const error = new Error("Origin is not allowed by CORS");
+        error.code = "CORS_ORIGIN_FORBIDDEN";
+        return callback(error);
     }
 };
 
@@ -45,15 +47,44 @@ app.get("/", (req, res) => {
 
 app.use("/api/students", studentRoutes);
 
+app.use((req, res) => {
+    return res.status(404).json({
+        success: false,
+        message: "Route not found"
+    });
+});
+
 app.use((error, req, res, next) => {
-    if (error.message === "Origin is not allowed by CORS") {
+    if (res.headersSent) {
+        return next(error);
+    }
+
+    if (error.code === "CORS_ORIGIN_FORBIDDEN") {
         return res.status(403).json({
             success: false,
             message: "This origin is not allowed to access the API"
         });
     }
 
-    return next(error);
+    if (error.type === "entity.parse.failed") {
+        return res.status(400).json({
+            success: false,
+            message: "Request body must contain valid JSON"
+        });
+    }
+
+    if (error.type === "entity.too.large") {
+        return res.status(413).json({
+            success: false,
+            message: "Request body is too large"
+        });
+    }
+
+    console.error(`Unhandled API error (${error.name || "Error"}${error.code ? `, code ${error.code}` : ""})`);
+    return res.status(500).json({
+        success: false,
+        message: "Internal server error"
+    });
 });
 
 module.exports = app;
