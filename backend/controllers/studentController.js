@@ -62,13 +62,14 @@ const addStudent = async (req, res) => {
     }
 
     try {
-        const { name, age, className, marks, status } = req.body;
+        const { name, age, className, marks, status, goalMarks } = req.body;
 
         const student = await Student.create({
             name,
             age,
             className,
             marks,
+            goalMarks,
             status
         });
 
@@ -109,7 +110,7 @@ const updateStudent = async (req, res) => {
         });
     }
 
-    const allowedFields = ["name", "age", "className", "marks", "status"];
+    const allowedFields = ["name", "age", "className", "marks", "goalMarks", "status"];
     const updates = Object.fromEntries(
         Object.entries(req.body).filter(([field]) => allowedFields.includes(field))
     );

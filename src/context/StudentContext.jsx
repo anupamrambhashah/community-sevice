@@ -7,16 +7,30 @@ import {
   useState,
 } from 'react'
 
-const API_URL =
-  import.meta.env.VITE_API_URL || 'http://localhost:5000/api/students'
+const configuredApiUrl = (import.meta.env.VITE_API_URL || '')
+  .trim()
+  .replace(/\/+$/, '')
 
 const StudentContext = createContext(null)
 
+function getApiUrl() {
+  if (configuredApiUrl) {
+    return configuredApiUrl
+  }
+
+  if (import.meta.env.DEV) {
+    return '/api/students'
+  }
+
+  throw new Error('VITE_API_URL must be configured for production.')
+}
+
 async function request(path = '', options = {}) {
   let response
+  const url = `${getApiUrl()}${path}`
 
   try {
-    response = await fetch(`${API_URL}${path}`, {
+    response = await fetch(url, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
