@@ -3,23 +3,68 @@ const Student = require("../models/Student");
 const mongoose = require("mongoose");
 
 const isValidStudentId = (id) => mongoose.isObjectIdOrHexString(id);
+const studentFields = ["name", "age", "className", "marks", "goalMarks", "status"];
+
+const validationMessage = (error) => {
+    const field = error.path || "student field";
+
+    if (error.kind === "required") return `${field} is required`;
+    if (error.kind === "min") return `${field} is below the allowed minimum`;
+    if (error.kind === "max") return `${field} is above the allowed maximum`;
+    if (error.kind === "minlength") return `${field} is too short`;
+    if (error.kind === "maxlength") return `${field} is too long`;
+    if (error.kind === "enum") return `${field} has an unsupported value`;
+    if (error.name === "CastError") return `${field} has an invalid value`;
+    if (field === "age") return "Age must be a whole number";
+    if (field === "goalMarks") return "Goal marks must be a finite number";
+    return `${field} is invalid`;
+};
+
+const sendValidationError = (res, error) => {
+    const invalidFields = error.errors
+        ? Object.values(error.errors)
+        : [error];
+
+    return res.status(400).json({
+        success: false,
+        message: "Student data failed validation",
+        errors: invalidFields.map((fieldError) => ({
+            field: fieldError.path || "student",
+            message: validationMessage(fieldError)
+        }))
+    });
+};
+
+const logDatabaseError = (operation, error) => {
+    const name = error && error.name ? error.name : "Error";
+    const code = error && error.code ? `, code ${error.code}` : "";
+    console.error(`${operation} failed (${name}${code})`);
+};
+
+const handleControllerError = (res, error, operation, failureMessage) => {
+    if (error.name === "ValidationError" || error.name === "CastError") {
+        return sendValidationError(res, error);
+    }
+
+    logDatabaseError(operation, error);
+    return res.status(500).json({
+        success: false,
+        message: failureMessage
+    });
+};
 
 // Get all students
 const getStudents = async (req, res) => {
     try {
         const students = await Student.find();
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             count: students.length,
             students
         });
     } catch (error) {
-        console.error("Failed to fetch students:", error);
-        res.status(500).json({
-            success: false,
-            message: "Failed to fetch students"
-        });
+        return handleControllerError(res, error, "Fetching students", "Failed to fetch students");
     }
 };
 
@@ -44,11 +89,7 @@ const getStudent = async (req, res) => {
 
         return res.status(200).json({ success: true, student });
     } catch (error) {
-        console.error("Failed to fetch student:", error);
-        return res.status(500).json({
-            success: false,
-            message: "Failed to fetch student"
-        });
+        return handleControllerError(res, error, "Fetching a student", "Failed to fetch student");
     }
 };
 
@@ -73,24 +114,13 @@ const addStudent = async (req, res) => {
             status
         });
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             message: "Student added successfully",
             student
         });
     } catch (error) {
-        if (error.name === "ValidationError" || error.name === "CastError") {
-            return res.status(400).json({
-                success: false,
-                message: error.message
-            });
-        }
-
-        console.error("Failed to add student:", error);
-        return res.status(500).json({
-            success: false,
-            message: "Failed to add student"
-        });
+        return handleControllerError(res, error, "Adding a student", "Failed to add student");
     }
 };
 
@@ -110,9 +140,8 @@ const updateStudent = async (req, res) => {
         });
     }
 
-    const allowedFields = ["name", "age", "className", "marks", "goalMarks", "status"];
     const updates = Object.fromEntries(
-        Object.entries(req.body).filter(([field]) => allowedFields.includes(field))
+        Object.entries(req.body).filter(([field]) => studentFields.includes(field))
     );
 
     if (Object.keys(updates).length === 0) {
@@ -142,18 +171,7 @@ const updateStudent = async (req, res) => {
             student
         });
     } catch (error) {
-        if (error.name === "ValidationError" || error.name === "CastError") {
-            return res.status(400).json({
-                success: false,
-                message: error.message
-            });
-        }
-
-        console.error("Failed to update student:", error);
-        return res.status(500).json({
-            success: false,
-            message: "Failed to update student"
-        });
+        return handleControllerError(res, error, "Updating a student", "Failed to update student");
     }
 };
 
@@ -181,11 +199,7 @@ const deleteStudent = async (req, res) => {
             message: "Student deleted successfully"
         });
     } catch (error) {
-        console.error("Failed to delete student:", error);
-        return res.status(500).json({
-            success: false,
-            message: "Failed to delete student"
-        });
+        return handleControllerError(res, error, "Deleting a student", "Failed to delete student");
     }
 };
 
